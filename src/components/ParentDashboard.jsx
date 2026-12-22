@@ -36,11 +36,14 @@ import {
   deleteRewardItem,
   updateRewardItem,
 } from "../api/client";
+import { isValidMinutes } from "../../lib/happyTime.js";
 import { currency, formatDate, themeOf, KID_THEMES, AVATARS } from "../utils/format";
 import { subscribePush, unsubscribePush, getExistingSubscription, pushSupported, isIOS, isStandalone } from "../utils/push";
 import WheelOptionsEditor from "./WheelOptionsEditor";
 import { addRewardWheelOption, updateRewardWheelOption, deleteRewardWheelOption, reorderRewardWheelOptions } from "../api/client";
 import { addChestPrize, updateChestPrize, deleteChestPrize, reorderChestPrizes } from "../api/client";
+import { setHappyRate } from "../api/client";
+import PinPadModal from "./PinPadModal";
 import TransactionList from "./TransactionList";
 
 const WEEKDAY_LABELS = ["週日", "週一", "週二", "週三", "週四", "週五", "週六"];
@@ -57,6 +60,7 @@ export default function ParentDashboard({
   rewardWheelOptions = [],
   chestPrizes = [],
   features = { spinWheel: true, rewardWheel: true },
+  happyRate,
   vapidPublicKey,
   pin,
   onBack,
@@ -86,6 +90,7 @@ export default function ParentDashboard({
           { id: "rewards", label: "兌換清單" },
           { id: "rewardWheel", label: "獎勵轉盤" },
           { id: "chest", label: "七天寶箱" },
+          { id: "happy", label: "快樂時數" },
           { id: "recurring", label: "定期收支" },
           { id: "settings", label: "設定" },
         ].map((t) => (
@@ -117,6 +122,7 @@ export default function ParentDashboard({
         {tab === "rewards" && <RewardsManageTab rewardItems={rewardItems} pin={pin} refetch={refetch} />}
         {tab === "rewardWheel" && <RewardWheelManageTab options={rewardWheelOptions} refetch={refetch} />}
         {tab === "chest" && <ChestManageTab prizes={chestPrizes} refetch={refetch} />}
+        {tab === "happy" && <HappyRateTab rate={happyRate} refetch={refetch} />}
         {tab === "recurring" && (
           <RecurringManageTab kids={kids} allowanceRules={allowanceRules} expenseRules={expenseRules} pin={pin} refetch={refetch} />
         )}
@@ -890,7 +896,7 @@ function RewardsManageTab({ rewardItems, pin, refetch }) {
       </div>
       <label style={labelStyle}>新增兌換項目</label>
       <div style={{ display: "flex", gap: 8 }}>
-        <input style={{ ...inputStyle, flex: 1 }} placeholder="項目名稱（例如：多玩 30 分鐘手機）" value={name} onChange={(e) => setName(e.target.value)} />
+        <input style={{ ...inputStyle, flex: 1 }} placeholder="項目名稱（例如：決定晚餐吃什麼）" value={name} onChange={(e) => setName(e.target.value)} />
         <input style={{ ...inputStyle, width: 70 }} type="number" placeholder="⭐" value={pointsCost} onChange={(e) => setPointsCost(e.target.value)} />
       </div>
       <button onClick={add} disabled={adding} style={{ ...primaryBtnStyle, background: "#94795F", marginTop: 10, opacity: adding ? 0.6 : 1 }}>
@@ -967,6 +973,46 @@ function ChestManageTab({ prizes, refetch }) {
           await refetch();
         }}
       />
+    </div>
+  );
+}
+
+// ---------------- 閱讀換快樂時數 ----------------
+function HappyRateTab({ rate, refetch }) {
+  const [read, setRead] = useState(String(rate.read));
+  const [play, setPlay] = useState(String(rate.play));
+  const [askPin, setAskPin] = useState(false);
+  const [msg, setMsg] = useState("");
+  const ok = isValidMinutes(Number(read)) && isValidMinutes(Number(play));
+
+  const save = async (parentPin) => {
+    await setHappyRate(Number(read), Number(play), parentPin);
+    await refetch();
+    setAskPin(false);
+    setMsg("已更新 ✅");
+  };
+
+  return (
+    <div>
+      <div style={{ fontSize: 12, color: "#B4A392", marginBottom: 14, lineHeight: 1.8 }}>
+        小孩記錄閱讀時間，就能換到「快樂時數」，拿來看電視或用手機。
+        改比例要家長密碼，而且只影響之後的閱讀，已經換到的不會變。
+      </div>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, background: "#fff", borderRadius: 14, padding: "14px 12px", fontWeight: 700, flexWrap: "wrap" }}>
+        📖 閱讀
+        <input aria-label="閱讀分鐘" style={{ ...inputStyle, width: 58, padding: "10px 4px", textAlign: "center" }} type="number" inputMode="numeric" value={read} onChange={(e) => setRead(e.target.value)} />
+        分鐘 ＝ 😊
+        <input aria-label="快樂分鐘" style={{ ...inputStyle, width: 58, padding: "10px 4px", textAlign: "center" }} type="number" inputMode="numeric" value={play} onChange={(e) => setPlay(e.target.value)} />
+        分鐘
+      </div>
+      <button
+        onClick={() => (ok ? (setMsg(""), setAskPin(true)) : setMsg("分鐘數要填 1～240 的整數"))}
+        style={{ ...primaryBtnStyle, background: "#94795F", marginTop: 12 }}
+      >
+        儲存
+      </button>
+      {msg && <div style={{ textAlign: "center", fontSize: 13, fontWeight: 700, color: "#8A7457", marginTop: 10 }}>{msg}</div>}
+      {askPin && <PinPadModal title="更改換算比例" hint="請輸入家長密碼" onSubmit={save} onClose={() => setAskPin(false)} />}
     </div>
   );
 }

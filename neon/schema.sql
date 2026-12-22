@@ -469,3 +469,21 @@ create table if not exists chest_opens (
   created_at timestamptz not null default now(),
   unique (kid_id, milestone_date)
 );
+
+-- ============================================================
+-- Phase 17 追加（閱讀換快樂時數：看電視、用手機的時間）
+-- ⚠️ 可以直接在既有資料庫上執行
+-- ============================================================
+
+-- 一筆就是一次閱讀或一次使用，剩餘時數 = 全部 happy_delta 加總。
+-- 閱讀當下就把換到的分鐘數存起來，之後改換算比例不會影響以前的紀錄
+create table if not exists happy_time_logs (
+  id uuid primary key default gen_random_uuid(),
+  kid_id uuid not null references kids(id) on delete cascade,
+  kind text not null check (kind in ('read', 'tv', 'phone')),
+  minutes integer not null check (minutes > 0),   -- 讀了／用了幾分鐘
+  happy_delta integer not null,                   -- 快樂時數增減（閱讀為正、使用為負）
+  note text,                                      -- 讀了哪本書
+  created_at timestamptz not null default now()
+);
+create index if not exists happy_time_logs_kid_idx on happy_time_logs (kid_id, created_at desc);

@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from "react";
+import { HAPPY_DEFAULT_RATE } from "../../lib/happyTime.js";
 import { fetchAllData, SITE_PIN_INVALID } from "../api/client";
 
 // Neon 沒有像 Supabase 內建的 Realtime 訂閱功能，改用輪詢：
@@ -32,6 +33,9 @@ export function useKidsData(enabled = true, onUnauthorized) {
   const [features, setFeatures] = useState({ spinWheel: true, rewardWheel: true });
   const [chestPrizes, setChestPrizes] = useState([]);
   const [chestOpens, setChestOpens] = useState([]);
+  const [happyTotals, setHappyTotals] = useState([]);
+  const [happyLogs, setHappyLogs] = useState([]);
+  const [happyRate, setHappyRate] = useState(HAPPY_DEFAULT_RATE);
   const [vapidPublicKey, setVapidPublicKey] = useState(null);
   const [today, setToday] = useState(null); // 資料庫伺服器認定的「今天」，不是瀏覽器自己算的
   const [loading, setLoading] = useState(true);
@@ -65,6 +69,9 @@ export function useKidsData(enabled = true, onUnauthorized) {
       if (data.features) setFeatures(data.features);
       setChestPrizes(data.chestPrizes || []);
       setChestOpens(data.chestOpens || []);
+      setHappyTotals(data.happyTotals || []);
+      setHappyLogs(data.happyLogs || []);
+      if (data.happyRate) setHappyRate(data.happyRate);
       setVapidPublicKey(data.vapidPublicKey);
       setToday(data.today);
     } catch (err) {
@@ -109,6 +116,9 @@ export function useKidsData(enabled = true, onUnauthorized) {
     features,
     chestPrizes,
     chestOpens,
+    happyTotals,
+    happyLogs,
+    happyRate,
     vapidPublicKey,
     today,
     loading,

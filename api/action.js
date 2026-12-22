@@ -1,6 +1,7 @@
 import { neon } from "@neondatabase/serverless";
 import { pickWeightedIndex } from "../lib/weightedPick.js";
 import { chestStatus } from "../lib/streak.js";
+import { HAPPY_KINDS, isValidMinutes, happyFromReading, parseHappyRate } from "../lib/happyTime.js";
 import { PET_SPECIES, PET_DEFAULT_NAMES, petStage } from "../lib/petRules.js";
 
 const sql = neon(process.env.DATABASE_URL);
@@ -10,7 +11,9 @@ const sql = neon(process.env.DATABASE_URL);
 // - 加碼轉獎勵轉盤（不用完成責任就能轉）
 // - 改家長密碼本身（要先輸入舊的，不然小孩改掉就能自己無限轉）
 // - 換寵物（重新選蛋），不然小孩會一直換
-const PARENT_ACTIONS = new Set(["spin_reward_wheel_bonus", "change_pin", "reset_pet"]);
+// - 刪快樂時數的紀錄，不然小孩把「用掉的」刪掉時數就回來了
+// - 改閱讀換快樂時數的比例
+const PARENT_ACTIONS = new Set(["spin_reward_wheel_bonus", "change_pin", "reset_pet", "delete_happy_log", "set_happy_rate"]);
 
 // 轉盤格子的 emoji：最多兩個字元，空字串一律存成 null，
 // 這樣「沒設 emoji」在資料庫裡只有一種樣子
@@ -787,6 +790,55 @@ export default async function handler(req, res) {
         await sql.transaction(
           ids.map((id, i) => sql`update wheel_options set sort_order = ${i + 1} where id = ${id}`)
         );
+        break;
+      }
+
+      // ------- 閱讀換快樂時數 -------
+      case "log_reading": {
+        const { kidId } = payload;
+        const minutes = Number(payload.minutes);
+        const note = String(payload.note ?? "").trim().slice(0, 60) || null;
+        if (!isValidMinutes(minutes)) return res.status(400).json({ error: "閱讀時間不正確" });
+        const rows = await sql`select value from app_settings where key = 'happy_rate'`;
+        const earned = happyFromReading(minutes, parseHappyRate(rows[0]?.value));
+        if (earned < 1) return res.status(400).json({ error: "再多讀一下，還不夠換 1 分鐘" });
+        await sql`
+          insert into happy_time_logs (kid_id, kind, minutes, happy_delta, note)
+          values (${kidId}, 'read', ${minutes}, ${earned}, ${note})
+        `;
+        return res.status(200).json({ ok: true, earned });
+      }
+      case "use_happy_time": {
+        const { kidId, kind } = payload;
+        const minutes = Number(payload.minutes);
+        if (!Object.hasOwn(HAPPY_KINDS, kind)) return res.status(400).json({ error: "要選看電視或用手機" });
+        if (!isValidMinutes(minutes)) return res.status(400).json({ error: "使用時間不正確" });
+        // 先鎖住這個小孩那一列，兩支手機同時按也不會用超過
+        const [, inserted] = await sql.transaction([
+          sql`select id from kids where id = ${kidId} for update`,
+          sql`
+            insert into happy_time_logs (kid_id, kind, minutes, happy_delta)
+            select ${kidId}::uuid, ${kind}::text, ${minutes}::int, -${minutes}::int
+            where (select coalesce(sum(happy_delta), 0) from happy_time_logs where kid_id = ${kidId}::uuid) >= ${minutes}::int
+            returning id
+          `,
+        ]);
+        if (!inserted[0]) return res.status(400).json({ error: "快樂時數不夠，再多讀一點書吧" });
+        break;
+      }
+      case "delete_happy_log": {
+        // 刪掉閱讀紀錄時，換到的時數如果已經用掉，剩餘會變負的，之後閱讀再補回來
+        await sql`delete from happy_time_logs where id = ${payload.logId}`;
+        break;
+      }
+      case "set_happy_rate": {
+        const read = Number(payload.read);
+        const play = Number(payload.play);
+        if (!isValidMinutes(read) || !isValidMinutes(play)) return res.status(400).json({ error: "分鐘數要填 1～240" });
+        await sql`
+          insert into app_settings (key, value) values ('happy_rate', ${`${read}:${play}`})
+          on conflict (key) do update set value = excluded.value
+        `;
         break;
       }
 

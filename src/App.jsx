@@ -13,6 +13,7 @@ import QuickRecordScreen from "./components/QuickRecordScreen";
 import TodayResponsibilityScreen from "./components/TodayResponsibilityScreen";
 import ChallengeScreen from "./components/ChallengeScreen";
 import RewardWheelScreen from "./components/RewardWheelScreen";
+import HappyTimeScreen from "./components/HappyTimeScreen";
 import CouponScreen from "./components/CouponScreen";
 import SpinWheelScreen from "./components/SpinWheelScreen";
 import FocusTimerScreen from "./components/FocusTimerScreen";
@@ -61,6 +62,9 @@ export default function App() {
     features,
     chestPrizes,
     chestOpens,
+    happyTotals,
+    happyLogs,
+    happyRate,
     vapidPublicKey,
     today,
     loading,
@@ -101,6 +105,7 @@ export default function App() {
     if (actionId === "challenge") return setScreen("challenge");
     if (actionId === "rewardWheel") return setScreen("rewardWheel");
     if (actionId === "coupons") return setScreen("coupons");
+    if (actionId === "happy") return setScreen("happy");
     if (actionId === "account") return setScreen("kidDetail");
     if (actionId === "pet") return setScreen("pet");
     setQuickTab(actionId === "points" ? "points" : actionId); // expense / income / points
@@ -128,6 +133,7 @@ export default function App() {
       pets={pets}
       features={features}
       chestOpens={chestOpens}
+      happyTotals={happyTotals}
     />
   );
 
@@ -239,6 +245,17 @@ export default function App() {
         refetch={refetch}
       />
     );
+  } else if (screen === "happy" && activeKid) {
+    subScreen = (
+      <HappyTimeScreen
+        kid={activeKid}
+        balance={happyTotals.find((h) => h.kid_id === activeKid.id)?.minutes || 0}
+        logs={happyLogs.filter((l) => l.kid_id === activeKid.id)}
+        rate={happyRate}
+        onBack={goHome}
+        refetch={refetch}
+      />
+    );
   } else if (screen === "wheel") {
     subScreen = (
       <SpinWheelScreen wheelOptions={wheelOptions} wheelPresets={wheelPresets} kids={kids} onBack={goHome} refetch={refetch} />
@@ -259,6 +276,7 @@ export default function App() {
         rewardWheelOptions={rewardWheelOptions}
         chestPrizes={chestPrizes}
         features={features}
+        happyRate={happyRate}
         vapidPublicKey={vapidPublicKey}
         pin={null}
         onBack={goHome}

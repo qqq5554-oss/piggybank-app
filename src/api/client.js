@@ -176,6 +176,13 @@ export const updateChestPrize = (optionId, label, rewardPoints, rewardMoney, wei
 export const deleteChestPrize = (optionId) => post("delete_chest_prize", { optionId });
 export const reorderChestPrizes = (ids) => post("reorder_chest_prizes", { ids });
 
+// ------- 閱讀換快樂時數 -------
+export const logReading = (kidId, minutes, note) => post("log_reading", { kidId, minutes, note });
+export const useHappyTime = (kidId, kind, minutes) => post("use_happy_time", { kidId, kind, minutes });
+// 刪紀錄、改換算比例要家長密碼
+export const deleteHappyLog = (logId, parentPin) => post("delete_happy_log", { logId }, parentPin);
+export const setHappyRate = (read, play, parentPin) => post("set_happy_rate", { read, play }, parentPin);
+
 // ------- 兌換券 -------
 export const useCoupon = (couponId) => post("use_coupon", { couponId });
 export const deleteCoupon = (couponId) => post("delete_coupon", { couponId });

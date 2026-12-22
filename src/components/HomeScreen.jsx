@@ -1,5 +1,5 @@
 import React from "react";
-import { Settings, Home, TrendingDown, TrendingUp, Star, Trophy, Disc3, Timer, Gift, Ticket, Wallet, ChevronRight } from "lucide-react";
+import { Settings, Home, TrendingDown, TrendingUp, Star, Trophy, Disc3, Timer, Gift, Ticket, Wallet, BookOpen, ChevronRight } from "lucide-react";
 import { currency, themeOf } from "../utils/format";
 import PetLCD from "./pet/PetLCD";
 import { hasUnreadPetMessage } from "./pet/petMessages";
@@ -15,6 +15,7 @@ const ACTIONS = [
   { id: "challenge", label: "挑戰", Icon: Trophy },
   { id: "rewardWheel", label: "轉盤", Icon: Gift },
   { id: "coupons", label: "券夾", Icon: Ticket },
+  { id: "happy", label: "快樂時數", Icon: BookOpen },
   { id: "account", label: "帳戶", Icon: Wallet },
 ];
 
@@ -35,6 +36,7 @@ export default function HomeScreen({
   pets = [],
   features = { spinWheel: true, rewardWheel: true },
   chestOpens = [],
+  happyTotals = [],
 }) {
   // 設定裡關掉的功能就不顯示
   const actions = ACTIONS.filter((a) => a.id !== "rewardWheel" || features.rewardWheel);
@@ -109,6 +111,7 @@ export default function HomeScreen({
           const doneCount = kidResponsibilities.filter((r) => doneIds.has(r.id)).length;
           const openChallenges = challenges.filter((c) => c.kid_id === kid.id && c.status === "open").length;
           const unusedCoupons = coupons.filter((c) => c.kid_id === kid.id && c.status === "unused").length;
+          const happyMinutes = happyTotals.find((h) => h.kid_id === kid.id)?.minutes || 0;
           const spunToday = rewardSpins.some((s) => s.kid_id === kid.id);
           const allDone = kidResponsibilities.length > 0 && doneCount === kidResponsibilities.length;
           const pet = pets.find((p) => p.kid_id === kid.id);
@@ -127,6 +130,7 @@ export default function HomeScreen({
             }
             if (actionId === "challenge" && openChallenges > 0) return String(openChallenges);
             if (actionId === "coupons" && unusedCoupons > 0) return String(unusedCoupons);
+            if (actionId === "happy" && happyMinutes > 0) return `${happyMinutes}分`;
             // 責任全做完又還沒轉，就提示今天可以轉一次
             if (actionId === "rewardWheel" && allDone && !spunToday) return "可轉";
             return null;

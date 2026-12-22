@@ -1,4 +1,5 @@
 import { neon } from "@neondatabase/serverless";
+import { parseHappyRate } from "../lib/happyTime.js";
 
 // ⚠️ DATABASE_URL 只存在伺服器端環境變數，不會被打包進前端程式碼、
 // 瀏覽器完全看不到，這是安全的關鍵。
@@ -17,7 +18,7 @@ export default async function handler(req, res) {
       return res.status(401).json({ error: "網站密碼錯誤" });
     }
 
-    const [kids, chores, pendingChores, responsibilities, responsibilityLogs, missions, allowanceRules, expenseRules, rewardItems, challenges, wheelOptions, wheelPresets, rewardWheelOptions, rewardSpins, coupons, weekMoney, weekPoints, todayRows, pets, featureRows, chestPrizes, chestOpens] = await Promise.all([
+    const [kids, chores, pendingChores, responsibilities, responsibilityLogs, missions, allowanceRules, expenseRules, rewardItems, challenges, wheelOptions, wheelPresets, rewardWheelOptions, rewardSpins, coupons, weekMoney, weekPoints, todayRows, pets, featureRows, chestPrizes, chestOpens, happyTotals, happyLogs, happyRateRows] = await Promise.all([
       sql`select * from kids order by sort_order, created_at, id`,
       sql`select * from chores order by created_at`,
       sql`select * from pending_chores order by created_at`,
@@ -26,7 +27,7 @@ export default async function handler(req, res) {
       sql`select * from missions order by created_at`,
       sql`select * from allowance_rules order by created_at`,
       sql`select * from expense_rules order by created_at`,
-      sql`select * from reward_items order by points_cost, created_at`,
+      sql`select * from reward_items where active order by points_cost, created_at`,
       sql`select * from challenges order by status, created_at`,
       sql`select * from wheel_options order by sort_order, created_at`,
       sql`select * from wheel_presets order by sort_order, created_at`,
@@ -61,6 +62,10 @@ export default async function handler(req, res) {
         select kid_id, to_char(milestone_date, 'YYYY-MM-DD') as milestone_date, label
         from chest_opens where milestone_date > current_date - 62
       `.catch(() => []),
+      // 閱讀換快樂時數：剩餘時數要加總全部紀錄，明細只拿最近 30 天
+      sql`select kid_id, sum(happy_delta)::int as minutes from happy_time_logs group by kid_id`.catch(() => []),
+      sql`select * from happy_time_logs where created_at > now() - interval '30 days' order by created_at desc`.catch(() => []),
+      sql`select value from app_settings where key = 'happy_rate'`,
     ]);
     // 「今天」以資料庫伺服器的 current_date 為準，不要用瀏覽器自己算的日期，
     // 避免裝置時區跟資料庫時區對不起來，導致今天打的卡永遠比對不到。
@@ -92,6 +97,9 @@ export default async function handler(req, res) {
       // last_gift_date 是 date 型別，轉成純文字 YYYY-MM-DD 才不會被時區弄錯一天
       chestPrizes,
       chestOpens,
+      happyTotals,
+      happyLogs,
+      happyRate: parseHappyRate(happyRateRows[0]?.value),
       pets: pets.map(({ last_gift_day, ...p }) => ({ ...p, last_gift_date: last_gift_day })),
       // 沒設定過就是開著
       features: {
