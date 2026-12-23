@@ -39,6 +39,15 @@ export async function fetchTransactions(kidId) {
   return data.transactions;
 }
 
+// 只看一類的紀錄（group：income / expense / points），回傳 { transactions, hasMore }
+export async function fetchHistory(kidId, group, limit) {
+  const query = new URLSearchParams({ kidId, group, limit, sitePin: getSitePin() });
+  const res = await fetch(`/api/transactions?${query}`);
+  if (res.status === 401) throw new Error(UNAUTHORIZED);
+  if (!res.ok) throw new Error("資料讀取失敗");
+  return res.json();
+}
+
 // 測試候選密碼（登入畫面用，不是從 localStorage 讀，是使用者剛打的那組）
 export async function verifySitePin(candidatePin) {
   const res = await fetch("/api/action", {

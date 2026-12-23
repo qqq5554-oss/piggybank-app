@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { X, Delete } from "lucide-react";
-import { adjustBalance, awardPoints, fetchTransactions } from "../api/client";
+import { adjustBalance, awardPoints, fetchHistory } from "../api/client";
 import TransactionList from "./TransactionList";
 
 const TABS = [
@@ -19,6 +19,8 @@ const NOTE_SUGGESTIONS = {
   "points-": ["忘記事情", "態度不佳", "違規"],
 };
 
+const PAGE_SIZE = 20; // 紀錄一次多看幾筆
+
 const POSITIVE = "#3DB88A";
 const NEGATIVE = "#E85D5D";
 
@@ -33,19 +35,35 @@ export default function QuickRecordScreen({ kids, pin, initialKidId, initialTab 
   const [submitting, setSubmitting] = useState(false);
   const [lastSaved, setLastSaved] = useState("");
   const [history, setHistory] = useState([]);
+  const [hasMore, setHasMore] = useState(false);
+  const [historyState, setHistoryState] = useState("loading"); // loading / ready / error
+  const historyReq = useRef(0); // 切換很快時，丟掉比較晚回來的舊結果
 
-  const loadHistory = useCallback(async (id) => {
-    if (!id) return;
+  // 下面那張卡片只顯示「這次要記的這一類」的紀錄
+  const group = tab === "points" ? "points" : sign === "-" ? "expense" : "income";
+
+  const loadHistory = useCallback(async (limit) => {
+    if (!kidId) return;
+    const req = ++historyReq.current;
+    setHistoryState("loading");
     try {
-      setHistory(await fetchTransactions(id));
+      const data = await fetchHistory(kidId, group, limit);
+      if (req !== historyReq.current) return;
+      setHistory(data.transactions);
+      setHasMore(data.hasMore);
+      setHistoryState("ready");
     } catch (err) {
+      if (req !== historyReq.current) return;
       console.error("讀取紀錄失敗", err);
+      setHistoryState("error");
     }
-  }, []);
+  }, [kidId, group]);
 
   useEffect(() => {
-    loadHistory(kidId);
-  }, [kidId, loadHistory]);
+    setHistory([]);
+    setHasMore(false);
+    loadHistory(PAGE_SIZE);
+  }, [loadHistory]);
 
   const kid = kids.find((k) => k.id === kidId) || kids[0];
   const amount = Number(amountStr) || 0;
@@ -86,7 +104,7 @@ export default function QuickRecordScreen({ kids, pin, initialKidId, initialTab 
       }
       setLastSaved(`已記錄 ${sign}${amount}${unit}（${kid.name}）`);
       await refetch();
-      await loadHistory(kidId);
+      await loadHistory(Math.max(history.length, PAGE_SIZE));
       setAmountStr("0");
       setNote("");
     } catch (e) {
@@ -107,13 +125,7 @@ export default function QuickRecordScreen({ kids, pin, initialKidId, initialTab 
     );
   }
 
-  // 下面那張卡片只顯示「這次要記的這一類」的紀錄
   const historyLabel = isPoints ? "責任值" : sign === "-" ? "支出" : "收入";
-  const tabHistory = history.filter((t) => {
-    if (isPoints) return t.kind === "points";
-    if (t.kind !== "money") return false;
-    return sign === "-" ? t.type === "expense" || t.type === "penalty" : t.type === "income";
-  });
 
   const suggestions = NOTE_SUGGESTIONS[`${isPoints ? "points" : "money"}${sign}`] || [];
 
@@ -280,9 +292,27 @@ export default function QuickRecordScreen({ kids, pin, initialKidId, initialTab 
       {/* ---- 相關紀錄 ---- */}
       <div style={{ margin: "20px 14px 0", background: "#fff", borderRadius: 20, padding: "14px 14px 16px" }}>
         <div style={{ fontSize: 12.5, fontWeight: 800, color: "#8A7457", marginBottom: 10 }}>
-          {kid.name} 最近的{historyLabel}紀錄
+          {kid.name} 的{historyLabel}紀錄
         </div>
-        <TransactionList transactions={tabHistory.slice(0, 20)} />
+        {history.length > 0 || historyState === "ready" ? (
+          <TransactionList transactions={history} byMonth />
+        ) : (
+          <div style={{ textAlign: "center", color: "#B4A392", padding: "20px 0" }}>
+            {historyState === "error" ? "紀錄讀取失敗" : "讀取中..."}
+          </div>
+        )}
+        {(hasMore || historyState === "error") && (
+          <button
+            onClick={() => loadHistory(hasMore ? history.length + PAGE_SIZE : Math.max(history.length, PAGE_SIZE))}
+            disabled={historyState === "loading"}
+            style={{ width: "100%", marginTop: 12, border: "none", borderRadius: 14, padding: 13, background: "#F1E7DC", color: "#8A7457", fontWeight: 800, fontSize: 14 }}
+          >
+            {historyState === "loading" ? "讀取中..." : historyState === "error" ? "再試一次" : "看更早的紀錄"}
+          </button>
+        )}
+        {historyState === "ready" && !hasMore && history.length > PAGE_SIZE && (
+          <div style={{ textAlign: "center", color: "#C4B4A0", fontSize: 12, marginTop: 12 }}>已經是最早的紀錄了</div>
+        )}
       </div>
     </div>
   );
